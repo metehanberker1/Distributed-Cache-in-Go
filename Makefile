@@ -1,40 +1,17 @@
-.PHONY: test test-race bench lint fmt vet clean
+SHELL := /usr/bin/sh
+.PHONY: proto tidy
 
-# Run all tests
-test:
-	go test -v -coverprofile=coverage.out ./...
+PROTOC ?= protoc
+PROTO_DIR=api/proto
+OUT_DIR_INTERNAL=internal/grpcserver/pb
 
-# Run tests with race detector
-test-race:
-	go test -race -v ./...
+proto:
+	mkdir -p $(OUT_DIR_INTERNAL)
+	$(PROTOC) \
+		-I $(PROTO_DIR) \
+		--go_out=$(OUT_DIR_INTERNAL) --go_opt=paths=source_relative \
+		--go-grpc_out=$(OUT_DIR_INTERNAL) --go-grpc_opt=paths=source_relative \
+		$(PROTO_DIR)/flashcache.proto
 
-# Run benchmarks
-bench:
-	go test -bench=. -benchmem ./...
-
-# Run linter (if golangci-lint is installed)
-lint:
-	golangci-lint run
-
-# Format code
-fmt:
-	go fmt ./...
-
-# Run go vet
-vet:
-	go vet ./...
-
-# Clean build artifacts
-clean:
-	go clean -cache
-	rm -f coverage.out
-
-# Install dependencies
-deps:
-	go mod download
+ tidy:
 	go mod tidy
-
-# Coverage report
-coverage: test
-	go tool cover -html=coverage.out -o coverage.html
-

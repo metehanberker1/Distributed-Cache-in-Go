@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: flashcache-headless
+  labels:
+    app: flashcache
+spec:
+  clusterIP: None
+  selector:
+    app: flashcache
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: 50051
+    - name: health
+      port: 8080
+      targetPort: 8080
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flashcache-client
+  labels:
+    app: flashcache
+spec:
+  type: LoadBalancer
+  selector:
+    app: flashcache
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: 50051

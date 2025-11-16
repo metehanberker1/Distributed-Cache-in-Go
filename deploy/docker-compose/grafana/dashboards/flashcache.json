@@ -1,0 +1,69 @@
+{
+  "uid": "flashcache",
+  "title": "FlashCache Overview",
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "version": 2,
+  "panels": [
+    {
+      "type": "graph",
+      "title": "Cache Hit/Miss (rate)",
+      "targets": [
+        { "expr": "rate(flashcache_cache_hits_total[1m])", "legendFormat": "hits" },
+        { "expr": "rate(flashcache_cache_misses_total[1m])", "legendFormat": "misses" }
+      ],
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 }
+    },
+    {
+      "type": "graph",
+      "title": "Requests per Second by Method",
+      "targets": [
+        { "expr": "sum by (method) (rate(flashcache_requests_total[1m]))", "legendFormat": "{{method}}" }
+      ],
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 }
+    },
+    {
+      "type": "graph",
+      "title": "Latency Quantiles by Method (p50/p95/p99)",
+      "targets": [
+        { "expr": "histogram_quantile(0.5, sum by (le,method) (rate(flashcache_latency_seconds_bucket[5m])))", "legendFormat": "p50 {{method}}" },
+        { "expr": "histogram_quantile(0.95, sum by (le,method) (rate(flashcache_latency_seconds_bucket[5m])))", "legendFormat": "p95 {{method}}" },
+        { "expr": "histogram_quantile(0.99, sum by (le,method) (rate(flashcache_latency_seconds_bucket[5m])))", "legendFormat": "p99 {{method}}" }
+      ],
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 }
+    },
+    {
+      "type": "graph",
+      "title": "Memory Usage vs Max",
+      "targets": [
+        { "expr": "flashcache_memory_used_bytes", "legendFormat": "used" },
+        { "expr": "flashcache_memory_max_bytes", "legendFormat": "max" }
+      ],
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 }
+    },
+    {
+      "type": "graph",
+      "title": "Evictions (rate)",
+      "targets": [
+        { "expr": "rate(flashcache_eviction_count[1m])", "legendFormat": "evictions" }
+      ],
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 }
+    },
+    {
+      "type": "graph",
+      "title": "Forwarded Requests (rate)",
+      "targets": [
+        { "expr": "rate(flashcache_forwarded_requests_total[1m])", "legendFormat": "forwarded" }
+      ],
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 }
+    },
+    {
+      "type": "graph",
+      "title": "Keys Count",
+      "targets": [
+        { "expr": "flashcache_keys_count", "legendFormat": "keys" }
+      ],
+      "gridPos": { "x": 0, "y": 24, "w": 12, "h": 8 }
+    }
+  ]
+}

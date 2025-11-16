@@ -1,0 +1,72 @@
+version: "3.8"
+
+services:
+  etcd:
+    image: gcr.io/etcd-development/etcd:v3.5.13
+    command: [
+      "etcd",
+      "--advertise-client-urls=http://0.0.0.0:2379",
+      "--listen-client-urls=http://0.0.0.0:2379"
+    ]
+    ports:
+      - "2379:2379"
+
+  node1:
+    image: golang:1.21
+    working_dir: /app
+    volumes:
+      - ../../:/app
+    command: ["bash","-lc","go run cmd/flashcache/main.go"]
+    environment:
+      NODE_ADDR: ":50051"
+      METRICS_ADDR: ":9090"
+      HEALTH_ADDR: ":8080"
+      ETCD_ENDPOINTS: "http://etcd:2379"
+    ports:
+      - "50051:50051"
+      - "9090:9090"
+      - "8080:8080"
+    depends_on:
+      - etcd
+
+  node2:
+    image: golang:1.21
+    working_dir: /app
+    volumes:
+      - ../../:/app
+    command: ["bash","-lc","go run cmd/flashcache/main.go"]
+    environment:
+      NODE_ADDR: ":50052"
+      METRICS_ADDR: ":9091"
+      HEALTH_ADDR: ":8081"
+      ETCD_ENDPOINTS: "http://etcd:2379"
+    ports:
+      - "50052:50052"
+      - "9091:9091"
+      - "8081:8081"
+    depends_on:
+      - etcd
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9095:9090"
+    depends_on:
+      - node1
+      - node2
+
+  grafana:
+    image: grafana/grafana:10.2.0
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/flashcache.json
+    depends_on:
+      - prometheus

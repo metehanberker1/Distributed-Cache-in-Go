@@ -1,74 +1,129 @@
-# FlashCache
+# FlashCache — Distributed Key‑Value Cache (Go)
 
-A distributed key-value cache built in Go. Think of it like Redis, but built from scratch to understand how distributed systems actually work.
+FlashCache is a distributed, in‑memory key‑value cache built to learn and demonstrate real production building blocks: consistent hashing, service discovery, high‑performance gRPC, LRU + TTL memory management, and first‑class observability. Think of it as an educational, production‑style Redis‑adjacent system with modern Go practices.
 
-## What I'm Building
+## Why I built this
 
-I'm implementing a distributed cache that can scale across multiple nodes without a central coordinator. The goal is to learn how systems like Redis, Memcached, and DynamoDB handle data distribution, node failures, and consistent hashing.
+- Understand distributed systems beyond whiteboard theory: hashing, failover, rebalancing
+- Practice production concerns: backpressure, instrumentation, graceful shutdown, CI/CD, containers, k8s
+- Showcase an end‑to‑end stack with tests (unit/integration/chaos) and dashboards you can demo live
 
-### Planned Features
+## What it does (high‑level)
 
-- ✅ **Consistent Hashing** - Distribute keys evenly across nodes
-- ⏳ **LRU Eviction** - Automatically free up memory when needed
-- ⏳ **gRPC API** - Fast, type-safe cache operations
-- ⏳ **Service Discovery** - Nodes automatically find each other
-- ⏳ **TTL Expiration** - Keys expire automatically
-- ⏳ **Observability** - Metrics and dashboards
+- Distributes keys across nodes via consistent hashing (virtual nodes)
+- Forwards requests to the responsible node transparently
+- Exposes a gRPC API (Get/Set/Delete/MultiGet/MultiSet/Increment, GetStats, HealthCheck)
+- Manages memory with TTL and LRU eviction; backpressure when near/full
+- Discovers peers via etcd (keepalive, watcher, optional leader election), or static env list
+- Emits rich Prometheus metrics with node/method labels; comes with Grafana dashboards
 
-## Current Status
+## Repo structure
 
-**What's Working:**
-- Consistent hashing algorithm with virtual nodes
-- Keys are distributed across nodes using xxHash
-- Automatic rebalancing when nodes join/leave
-- All core functionality tested and working
+```
+cmd/flashcache/          # server entrypoint
+internal/
+  cache/                 # TTL, LRU, stats, per-key increment
+  hashring/              # consistent hashing
+  cluster/               # etcd registry, watcher, (optional) leader election
+  grpcserver/            # server handlers + protobuf stubs
+  grpcclient/            # inter-node client pool
+  metrics/               # Prometheus metrics (node/method labeled)
+api/proto/               # protobuf definitions
+pkg/client/              # Go client SDK
+sdk/node/                # Node.js client (grpc-js)
+deploy/                  # docker-compose + Kubernetes manifests
+tests/                   # unit, integration, chaos, benchmarks
+```
 
-**Performance:**
-- Hash computation: ~12ns per key
-- Ring lookup: ~29ns (O(log n) binary search)
-- Test coverage: 98.4%
+## Run it locally (Docker Compose)
 
-## Getting Started
-
-You'll need Go 1.21+ installed.
+This boots two cache nodes, etcd, Prometheus, and Grafana.
 
 ```bash
-# Download dependencies
-go mod download
+docker compose -f deploy/docker-compose/docker-compose.yml up
+```
 
-# Run tests
-go test ./...
+- Health: http://localhost:8080/healthz and http://localhost:8081/healthz
+- Prometheus: http://localhost:9095
+- Grafana: http://localhost:3000 (dashboard preloaded)
 
-# Run with race detector (checks for thread safety issues)
+Try RPCs quickly with the Go SDK (in another terminal):
+
+```bash
+go run cmd/flashcache/main.go  # optional: run a local node instead of compose
+```
+
+Go client example:
+
+```go
+c, _ := client.New(client.Options{Addresses: []string{":50051", ":50052"}})
+_ = c.Set(context.Background(), "user:1", []byte("alice"), 60)
+v, ok, _ := c.Get(context.Background(), "user:1")
+fmt.Println(string(v), ok)
+```
+
+Node client example:
+
+```js
+const { Client } = require('./sdk/node');
+const c = new Client(['localhost:50051','localhost:50052']);
+await c.set('user:1', Buffer.from('alice'), 60);
+const resp = await c.get('user:1');
+console.log(resp);
+```
+
+## Kubernetes (optional)
+
+```bash
+kubectl apply -f deploy/k8s/flashcache-services.yaml
+kubectl apply -f deploy/k8s/flashcache-statefulset.yaml
+kubectl apply -f deploy/k8s/hpa.yaml   # optional autoscaling
+```
+
+Prometheus Operator (optional, if CRDs installed):
+
+```bash
+kubectl apply -f deploy/k8s/servicemonitor.yaml
+kubectl apply -f deploy/k8s/prom-operator/prometheus.yaml
+kubectl apply -f deploy/k8s/prom-operator/grafana.yaml
+```
+
+## Observability
+
+- Metrics: node/method labeled counters and histograms (requests, latency, hits/misses, forwarded by op, memory, keys, evictions)
+- Dashboards: prebuilt Grafana panels for RPS, p50/p95/p99, memory vs max, evictions, keys/node, forwarded
+- Docs:
+  - Quickstart: `docs/quickstart.md`
+  - Config reference: `docs/config.md`
+  - Dashboard guide: `docs/dashboard.md`
+  - TLS guide: `docs/tls.md`
+
+## Development
+
+- Generate protobuf stubs (requires protoc + plugins):
+```bash
+make proto
+```
+- Run tests (unit/integration/chaos):
+```bash
 go test -race ./...
-
-# See test coverage
-go test -cover ./...
+```
+- Run benchmarks (cache + RPC percentiles):
+```bash
+go test -bench=. -benchmem ./tests/benchmarks
 ```
 
-## Project Structure
+## Configuration (common envs)
 
-```
-distributed_cache/
-├── internal/
-│   └── hashing/          # Consistent hashing (implemented)
-│       ├── hash.go       # Hash functions
-│       ├── ring.go       # Hash ring implementation
-│       └── *_test.go     # Tests
-├── pkg/
-│   └── cache/            # Will hold cache storage
-├── go.mod
-└── README.md
-```
+- `ETCD_ENDPOINTS` — enable discovery, e.g. `http://localhost:2379`
+- `NODES` — static peer list (fallback), e.g. `":50051, :50052"`
+- `MAX_MEM_BYTES` / `MAX_VALUE_BYTES` — memory and per‑value limits
+- TLS: `TLS_CERT_FILE`, `TLS_KEY_FILE` (server), `GRPC_TLS=1`, `GRPC_TLS_CA` (client)
 
-## What's Next
+## Design choices (short version)
 
-Working on the in-memory cache storage with LRU eviction next. After that, I'll add the gRPC API so you can actually use this thing.
+- Availability over strong consistency: cache values are eventually consistent; TTL bounds staleness
+- Consistent hashing minimizes key movement on node join/leave and requires no central coordinator
+- gRPC for performance and type‑safety, with protobuf as a stable contract
+- Backpressure returns `ResourceExhausted` and retry‑after hints near/full memory
 
-## Why I'm Building This
-
-I wanted to understand distributed systems at a deeper level. Reading papers is one thing, but actually implementing consistent hashing, handling node failures, and building a working system teaches you way more. This is a learning project, not meant for production use (though the code is solid).
-
-## License
-
-MIT

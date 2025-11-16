@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package flashcache.v1;
+
+// Versioning policy: Backward-compatible changes only in v1; breaking changes require new package (v2).
+// Error mapping (gRPC codes):
+// - INVALID_ARGUMENT: malformed requests (e.g., empty key), ttl_seconds < 0
+// - RESOURCE_EXHAUSTED: memory full (LRU couldn't free), value too large
+// - NOT_FOUND: Get for non-existent/expired keys when using unary Get
+// - UNAVAILABLE: forwarding target not reachable / temporary cluster change
+// - INTERNAL: unexpected server errors
+// Key/value size limits are enforced by the server via configuration; values beyond limit result in RESOURCE_EXHAUSTED.
+
+option go_package = "flashcache/internal/grpcserver/pb;pb";
+
+message Key {
+  string key = 1;
+}
+
+message Value {
+  bytes value = 1;
+}
+
+message KeyValue {
+  string key = 1;
+  bytes value = 2;
+}
+
+message SetRequest {
+  string key = 1;             // MUST be non-empty
+  bytes value = 2;            // Server may enforce size limits
+  int64 ttl_seconds = 3;      // 0 = no expiration; <0 INVALID_ARGUMENT
+}
+
+message SetResponse {}
+
+message GetRequest {
+  string key = 1;             // MUST be non-empty
+}
+
+message GetResponse {
+  bool found = 1;
+  bytes value = 2;
+}
+
+message DeleteRequest {
+  string key = 1;
+}
+
+message DeleteResponse {}
+
+message MultiGetRequest {
+  repeated string keys = 1;   // preserves order in response
+}
+
+message MultiGetItem {
+  string key = 1;
+  bool found = 2;
+  bytes value = 3;
+}
+
+message MultiGetResponse {
+  repeated MultiGetItem items = 1; // one-to-one with request order
+}
+
+message MultiSetRequest {
+  repeated KeyValue items = 1;
+  int64 ttl_seconds = 2;
+}
+
+message MultiSetStatus {
+  string key = 1;
+  bool ok = 2;
+  string error = 3;           // present if ok=false
+}
+
+message MultiSetResponse {
+  repeated MultiSetStatus statuses = 1; // parallel to request order
+}
+
+message IncrementRequest {
+  string key = 1;
+  int64 delta = 2;
+  int64 ttl_seconds = 3; // optional apply/refresh
+}
+
+message IncrementResponse {
+  int64 value = 1;
+}
+
+message GetStatsRequest {}
+
+message GetStatsResponse {
+  uint64 hit_count = 1;
+  uint64 miss_count = 2;
+  uint64 eviction_count = 3;
+  uint64 memory_used_bytes = 4;
+  uint64 memory_max_bytes = 5;
+  uint64 keys_count = 6;
+  uint64 forwarded_requests_count = 7;
+}
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+  string status = 1; // healthy / unhealthy
+  string node_id = 2;
+  string ring_version = 3;
+}
+
+service FlashCache {
+  rpc Get(GetRequest) returns (GetResponse);
+  rpc Set(SetRequest) returns (SetResponse);
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  rpc MultiGet(MultiGetRequest) returns (MultiGetResponse);
+  rpc MultiSet(MultiSetRequest) returns (MultiSetResponse);
+  rpc Increment(IncrementRequest) returns (IncrementResponse);
+  rpc GetStats(GetStatsRequest) returns (GetStatsResponse);
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+}

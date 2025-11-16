@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: flashcache
+  labels:
+    app: flashcache
+spec:
+  serviceName: flashcache-headless
+  replicas: 3
+  selector:
+    matchLabels:
+      app: flashcache
+  template:
+    metadata:
+      labels:
+        app: flashcache
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: flashcache
+          image: flashcache:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 50051
+              name: grpc
+            - containerPort: 8080
+              name: health
+            - containerPort: 9090
+              name: metrics
+          env:
+            - name: NODE_ADDR
+              value: ":50051"
+            - name: HEALTH_ADDR
+              value: ":8080"
+            - name: METRICS_ADDR
+              value: ":9090"
+            - name: ETCD_ENDPOINTS
+              value: "http://etcd:2379"
+            - name: MAX_MEM_BYTES
+              value: "5368709120" # 5Gi
+            - name: MAX_VALUE_BYTES
+              value: "1048576" # 1Mi (example)
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "1"
+              memory: "4Gi"
+            limits:
+              cpu: "2"
+              memory: "5Gi"
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: flashcache-pdb
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: flashcache

@@ -1,0 +1,29 @@
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata:
+  name: flashcache
+  labels:
+    prometheus: flashcache
+spec:
+  replicas: 1
+  serviceAccountName: default
+  serviceMonitorSelector:
+    matchLabels:
+      release: prometheus-operator
+  resources: {}
+  enableAdminAPI: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-flashcache
+  labels:
+    prometheus: flashcache
+spec:
+  type: ClusterIP
+  selector:
+    prometheus: flashcache
+  ports:
+    - name: web
+      port: 9090
+      targetPort: web
